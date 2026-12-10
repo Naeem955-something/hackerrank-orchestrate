@@ -155,3 +155,35 @@ Before submitting, confirm that:
 - `code.zip` includes your runnable code, `README.md`, `code/evaluation/evaluation_report.md`, and `code/evaluation/usage_report.md`;
 - `log.txt` follows the `AGENTS.md` turn format and is uploaded to the `chat_transcript` slot; and
 - no API keys, credentials, real personal data, or sensitive configuration values are included.
+
+
+---
+
+## Solution Implementation & Verification
+
+### Architecture (`code/`)
+- [code/main.py](code/main.py): CLI entry point (`python code/main.py`) generating root `output.csv` (`518` rows sorted numerically `case_33..case_550`). Supports `--use-llm` (optional `GEMINI_API_KEY`) and `--no-ocr-cache`.
+- [code/auditor/constants.py](code/auditor/constants.py): Canonical step ordering (`FINDING -> REMEDIATION -> VERIFICATION`, intra-phase operation priorities, `(system_id, resource_id)` tie-breaker, 1-based `step_no`) and dynamic `deletion_rules.csv` loader.
+- [code/auditor/intent.py](code/auditor/intent.py): Multilingual deletion-authorization & negation classifier (`NOT_APPLICABLE` detection) plus `UsageTracker` telemetry.
+- [code/auditor/identity.py](code/auditor/identity.py): Cross-identifier resolution across `user_identities.csv`, `user_audit_log.csv` history, SHA-256 `email_hash`, normalized phone digits, and unambiguous OCR email tokens.
+- [code/auditor/parsers.py](code/auditor/parsers.py): Ingestion across all 94 evidence files — SQLite `.sql` snapshots (including `snapshot_scope` inventories and `record_json` replica drift tables), `.json` exports/snapshot bundles, 5 structured/runtime `.log` schemas (including escaped-quote nested messages and trace-ID correlation), `.txt` handovers, `.pdf` documents (`pymupdf`), and `.png` UI screenshots (`easyocr` + `LINK_RESOURCE_IDENTITY` catalog confirmation).
+- [code/auditor/engine.py](code/auditor/engine.py): Temporal window scoping (`[requested_at, audit_at]`), replica-drift conflict resolution, inner-timestamp `SECURITY_AUDIT_LOG` / `LEGAL_HOLD_RECORD` discovery from post-audit bundles (`evidence_id=""`), progression-chain separation for `account_service` deletion worker retries, and 1-to-1 `ANONYMIZE_RECORD` matching for anonymized `ANALYTICS_PROFILE` records.
+- [code/evaluation/main.py](code/evaluation/main.py): Automated evaluation benchmark against `dataset/sample_output.csv`, `5` synthetic custom edge-case tests, and `output.csv` schema/citation validator.
+
+### Setup & Run Commands
+```bash
+# Install dependencies (Python 3.10+)
+pip install pymupdf easyocr pillow
+
+# Generate submission output.csv at repository root
+python code/main.py
+
+# Run sample benchmark, custom edge-case tests, and output.csv validation
+python code/evaluation/main.py
+```
+
+### Verification Summary
+- **Sample Benchmark (`dataset/sample_output.csv`)**: `32/32` `deletion_status` accuracy (`100.00%`), `30/32` exact full-case sequence match (`93.75%`), step `P=1.0000`, `R=0.9896`, `F1=0.9948`.
+- **Custom Edge-Case Tests**: `5/5 PASS` (replica drift, post-audit bundle trap, multilingual/negation intent, multi-request window isolation, tombstone/backup/flow ordering).
+- **Evaluation Output (`output.csv`)**: `518` valid rows (`154 COMPLETE`, `354 INCOMPLETE`, `10 NOT_APPLICABLE`), `0` schema or citation errors.
+- See [code/evaluation/evaluation_report.md](code/evaluation/evaluation_report.md) and [code/evaluation/usage_report.md](code/evaluation/usage_report.md).
